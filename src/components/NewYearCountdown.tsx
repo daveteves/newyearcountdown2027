@@ -14,7 +14,6 @@ import {
   VolumeX,
   PartyPopper,
   Timer,
-  Music,
 } from "lucide-react";
 
 interface TimeLeft {
@@ -34,28 +33,41 @@ const SPARKLES = [
   { top: "42%", right: "9%", delay: "0.4s", size: "h-2 w-2", color: "bg-sky-200" },
 ];
 
-// Auld Lang Syne melody (F major) — [frequency Hz, duration in beats]
-const AULD_LANG_SYNE: Array<[number, number]> = [
-  [261.63, 1],
-  [349.23, 1.5], [349.23, 0.5], [349.23, 1], [440.0, 1],
-  [392.0, 1.5], [349.23, 0.5], [392.0, 1], [440.0, 1],
-  [349.23, 1.5], [349.23, 0.5], [440.0, 1], [523.25, 1],
-  [587.33, 3],
-  [698.46, 1],
-  [523.25, 1.5], [440.0, 0.5], [440.0, 1], [349.23, 1],
-  [392.0, 1.5], [349.23, 0.5], [392.0, 1], [440.0, 1],
-  [349.23, 1.5], [293.66, 0.5], [293.66, 1], [261.63, 1],
-  [349.23, 3],
-  [523.25, 1],
-  [523.25, 1.5], [440.0, 0.5], [440.0, 1], [349.23, 1],
-  [392.0, 1.5], [349.23, 0.5], [392.0, 1], [587.33, 1],
-  [523.25, 1.5], [440.0, 0.5], [440.0, 1], [523.25, 1],
-  [587.33, 3], [698.46, 1],
-  [523.25, 1.5], [440.0, 0.5], [440.0, 1], [349.23, 1],
-  [392.0, 1.5], [349.23, 0.5], [392.0, 1], [440.0, 1],
-  [349.23, 1.5], [293.66, 0.5], [293.66, 1], [261.63, 1],
-  [349.23, 4],
-];
+const TARGET_YEAR = 2027;
+// Local midnight on January 1 of the target year
+const TARGET_TIMESTAMP = new Date(TARGET_YEAR, 0, 1).getTime();
+const TEST_DURATION_SECONDS = 13;
+
+const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+});
+
+const pad = (num: number) => String(num).padStart(2, "0");
+
+const ZERO_TIME_LEFT: TimeLeft = {
+  days: 0,
+  hours: 0,
+  minutes: 0,
+  seconds: 0,
+  totalSeconds: 0,
+};
+
+function computeTimeLeft(now: number, endTime: number): TimeLeft {
+  const diff = endTime - now;
+  if (diff <= 0) return ZERO_TIME_LEFT;
+
+  const totalSeconds = Math.ceil(diff / 1000);
+  return {
+    days: Math.floor(totalSeconds / 86400),
+    hours: Math.floor(totalSeconds / 3600) % 24,
+    minutes: Math.floor(totalSeconds / 60) % 60,
+    seconds: totalSeconds % 60,
+    totalSeconds,
+  };
+}
 
 const emptySubscribe = () => () => {};
 
@@ -66,34 +78,27 @@ export default function NewYearCountdown() {
     () => false
   );
 
-  const [targetYear, setTargetYear] = useState(2027);
-  const [timeLeft, setTimeLeft] = useState<TimeLeft>({
-    days: 0,
-    hours: 0,
-    minutes: 0,
-    seconds: 0,
-    totalSeconds: 999999,
+  const [timeLeft, setTimeLeft] = useState<TimeLeft | null>(null);
+  const [today, setToday] = useState<{ label: string; iso: string } | null>(
+    null
+  );
+  const [timeZone] = useState(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "your timezone";
+    } catch {
+      return "your timezone";
+    }
   });
   const [isNewYear, setIsNewYear] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
-  const [isPlayingSong, setIsPlayingSong] = useState(false);
   const [testEndTime, setTestEndTime] = useState<number | null>(null);
 
   const confettiFiredRef = useRef(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const lastTickRef = useRef<number | null>(null);
-  const soundEnabledRef = useRef(soundEnabled);
-  const songTimeoutRef = useRef<number[]>([]);
-
-  useEffect(() => {
-    soundEnabledRef.current = soundEnabled;
-  }, [soundEnabled]);
-
-  const stopAuldLangSyne = useCallback(() => {
-    songTimeoutRef.current.forEach((id) => window.clearTimeout(id));
-    songTimeoutRef.current = [];
-    setIsPlayingSong(false);
-  }, []);
+  const lastDisplayRef = useRef<string>("");
+  const lastDateKeyRef = useRef<string>("");
+  const soundEnabledRef = useRef(false);
 
   const getAudioContext = useCallback(() => {
     if (typeof window === "undefined") return null;
@@ -139,56 +144,6 @@ export default function NewYearCountdown() {
     [getAudioContext]
   );
 
-  const playAuldLangSyne = useCallback(() => {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-
-    stopAuldLangSyne();
-    setIsPlayingSong(true);
-
-    const beatDuration = 0.52;
-    let currentTime = ctx.currentTime + 0.08;
-
-    AULD_LANG_SYNE.forEach(([freq, beats]) => {
-      const dur = beats * beatDuration;
-
-      const osc = ctx.createOscillator();
-      const harmonic = ctx.createOscillator();
-      const gain = ctx.createGain();
-
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, currentTime);
-
-      harmonic.type = "triangle";
-      harmonic.frequency.setValueAtTime(freq * 2, currentTime);
-
-      const harmonicGain = ctx.createGain();
-      harmonicGain.gain.setValueAtTime(0.18, currentTime);
-
-      gain.gain.setValueAtTime(0.0001, currentTime);
-      gain.gain.linearRampToValueAtTime(0.11, currentTime + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, currentTime + dur * 0.98);
-
-      osc.connect(gain);
-      harmonic.connect(harmonicGain);
-      harmonicGain.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(currentTime);
-      harmonic.start(currentTime);
-      osc.stop(currentTime + dur + 0.05);
-      harmonic.stop(currentTime + dur + 0.05);
-
-      currentTime += dur;
-    });
-
-    const totalMs = (currentTime - ctx.currentTime) * 1000;
-    const endTimer = window.setTimeout(() => {
-      setIsPlayingSong(false);
-    }, totalMs + 100);
-    songTimeoutRef.current.push(endTimer);
-  }, [getAudioContext, stopAuldLangSyne]);
-
   const playMidnightChime = useCallback(() => {
     if (!soundEnabledRef.current) return;
     const ctx = getAudioContext();
@@ -222,24 +177,15 @@ export default function NewYearCountdown() {
       osc.stop(startTime + 2.3);
       shimmer.stop(startTime + 2.3);
     });
-
-    const songStartTimer = window.setTimeout(() => {
-      if (soundEnabledRef.current) {
-        playAuldLangSyne();
-      }
-    }, 1800);
-    songTimeoutRef.current.push(songStartTimer);
-  }, [getAudioContext, playAuldLangSyne]);
+  }, [getAudioContext]);
 
   const toggleSound = () => {
-    const next = !soundEnabled;
-    setSoundEnabled(next);
+    const next = !soundEnabledRef.current;
     soundEnabledRef.current = next;
+    setSoundEnabled(next);
     if (next) {
       getAudioContext();
       playTick(true, 10);
-    } else {
-      stopAuldLangSyne();
     }
   };
 
@@ -279,113 +225,138 @@ export default function NewYearCountdown() {
   }, []);
 
   const startTestCountdown = () => {
-    stopAuldLangSyne();
     confettiFiredRef.current = false;
     lastTickRef.current = null;
     setIsNewYear(false);
     if (soundEnabledRef.current) {
       getAudioContext();
     }
-    setTestEndTime(Date.now() + 13 * 1000);
+    setTestEndTime(Date.now() + TEST_DURATION_SECONDS * 1000);
   };
 
   useEffect(() => {
-    return () => {
-      stopAuldLangSyne();
+    let timer: number | null = null;
+    let finished = false;
+    lastTickRef.current = null;
+    lastDisplayRef.current = "";
+
+    const stop = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
     };
-  }, [stopAuldLangSyne]);
 
-  useEffect(() => {
-    const calculateTimeLeft = (): TimeLeft => {
+    const update = () => {
       const now = Date.now();
-
-      if (testEndTime !== null) {
-        const diff = testEndTime - now;
-        if (diff <= 0) {
-          setIsNewYear(true);
-          if (!confettiFiredRef.current) {
-            confettiFiredRef.current = true;
-            fireCelebration();
-            playMidnightChime();
-          }
-          return { days: 0, hours: 0, minutes: 0, seconds: 0, totalSeconds: 0 };
-        }
-        const totalSeconds = Math.ceil(diff / 1000);
-        if (totalSeconds !== lastTickRef.current && totalSeconds <= 60) {
-          lastTickRef.current = totalSeconds;
-          playTick(totalSeconds <= 10, totalSeconds);
-        }
-        return {
-          days: 0,
-          hours: 0,
-          minutes: Math.floor(totalSeconds / 60),
-          seconds: totalSeconds % 60,
-          totalSeconds,
-        };
+      const nowDate = new Date(now);
+      const year = nowDate.getFullYear();
+      const month = nowDate.getMonth() + 1;
+      const day = nowDate.getDate();
+      const dateKey = `${year}-${month}-${day}`;
+      if (dateKey !== lastDateKeyRef.current) {
+        lastDateKeyRef.current = dateKey;
+        setToday({
+          label: DATE_FORMATTER.format(nowDate),
+          iso: `${year}-${pad(month)}-${pad(day)}`,
+        });
       }
 
-      const nowDate = new Date(now);
-      const currentYear = nowDate.getFullYear();
-      const nextYear = 2027;
-      setTargetYear(nextYear);
+      const endTime = testEndTime ?? TARGET_TIMESTAMP;
+      const remaining = endTime - now;
 
-      const targetDate = new Date(`January 1, ${nextYear} 00:00:00`);
-      const difference = targetDate.getTime() - now;
-
-      if (difference <= 0 || currentYear >= 2027) {
-        setIsNewYear(true);
+      if (remaining <= 0) {
         if (!confettiFiredRef.current) {
           confettiFiredRef.current = true;
+          setIsNewYear(true);
           fireCelebration();
           playMidnightChime();
         }
-        return { days: 0, hours: 0, minutes: 0, seconds: 0, totalSeconds: 0 };
+        if (lastDisplayRef.current !== "0:0:0:0") {
+          lastDisplayRef.current = "0:0:0:0";
+          setTimeLeft(ZERO_TIME_LEFT);
+        }
+        // Stop polling once the countdown has finished; a new test
+        // countdown restarts this effect via state change.
+        finished = true;
+        stop();
+        return;
       }
 
-      const totalSeconds = Math.ceil(difference / 1000);
-      if (totalSeconds !== lastTickRef.current && totalSeconds <= 60) {
-        lastTickRef.current = totalSeconds;
-        playTick(totalSeconds <= 10, totalSeconds);
+      const next = computeTimeLeft(now, endTime);
+
+      if (next.totalSeconds !== lastTickRef.current && next.totalSeconds <= 60) {
+        lastTickRef.current = next.totalSeconds;
+        playTick(next.totalSeconds <= 10, next.totalSeconds);
       }
 
-      return {
-        days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-        hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-        minutes: Math.floor((difference / 1000 / 60) % 60),
-        seconds: Math.floor((difference / 1000) % 60),
-        totalSeconds,
-      };
+      // Only re-render when the displayed second actually changes
+      const displayKey = `${next.days}:${next.hours}:${next.minutes}:${next.seconds}`;
+      if (displayKey !== lastDisplayRef.current) {
+        lastDisplayRef.current = displayKey;
+        setTimeLeft(next);
+      }
     };
 
-    const initialTimer = window.setTimeout(() => {
-      setTimeLeft(calculateTimeLeft());
-    }, 0);
+    const start = () => {
+      if (timer !== null || finished) return;
+      update();
+      if (!finished) {
+        timer = window.setInterval(update, 250);
+      }
+    };
 
-    const timer = window.setInterval(() => {
-      setTimeLeft(calculateTimeLeft());
-    }, 200);
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        start();
+      }
+    };
+
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      window.clearTimeout(initialTimer);
-      window.clearInterval(timer);
+      stop();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [testEndTime, fireCelebration, playTick, playMidnightChime]);
 
-  const pad = (num: number) => String(num).padStart(2, "0");
-
-  const units = [
-    { label: "Days", value: pad(timeLeft.days) },
-    { label: "Hours", value: pad(timeLeft.hours) },
-    { label: "Minutes", value: pad(timeLeft.minutes) },
-    { label: "Seconds", value: pad(timeLeft.seconds) },
-  ];
+  const current = timeLeft ?? ZERO_TIME_LEFT;
 
   const isFinalMinute =
-    !isNewYear && timeLeft.totalSeconds <= 60 && timeLeft.totalSeconds > 10;
+    !isNewYear && current.totalSeconds <= 60 && current.totalSeconds > 10;
   const isFinalTen =
-    !isNewYear && timeLeft.totalSeconds <= 10 && timeLeft.totalSeconds > 0;
+    !isNewYear && current.totalSeconds <= 10 && current.totalSeconds > 0;
 
-  if (!mounted) {
+  // Progressively drop higher units as the countdown closes in:
+  // < 1 day hides Days, < 1 hour hides Hours, and the last minute
+  // is already handled by the dedicated final-minute view.
+  const showDays = current.days > 0;
+  const showHours = showDays || current.hours > 0;
+  const showMinutes = showHours || current.minutes > 0;
+  const units = [
+    ...(showDays ? [{ label: "Days", value: pad(current.days) }] : []),
+    ...(showHours ? [{ label: "Hours", value: pad(current.hours) }] : []),
+    ...(showMinutes ? [{ label: "Minutes", value: pad(current.minutes) }] : []),
+    { label: "Seconds", value: pad(current.seconds) },
+  ];
+  const isCompact = units.length < 4;
+  const gridClass =
+    units.length === 4
+      ? "grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5 md:gap-6"
+      : units.length === 3
+      ? "grid-cols-3 gap-2 sm:gap-5 md:gap-6"
+      : "grid-cols-2 gap-3 sm:gap-5 md:gap-6 max-w-xl mx-auto";
+  const digitClass =
+    units.length === 4
+      ? "text-4xl sm:text-6xl md:text-7xl"
+      : units.length === 3
+      ? "text-3xl sm:text-5xl md:text-6xl"
+      : "text-5xl sm:text-7xl md:text-8xl";
+
+  if (!mounted || timeLeft === null || today === null) {
     return (
       <div className="min-h-dvh bg-[#050816] flex items-center justify-center">
         <div className="h-8 w-8 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin" />
@@ -421,7 +392,7 @@ export default function NewYearCountdown() {
           title="Test Final Countdown"
         >
           <Timer className="h-3.5 w-3.5" />
-          <span>Test 13s</span>
+          <span>Test {TEST_DURATION_SECONDS}s</span>
         </button>
 
         <button
@@ -465,7 +436,7 @@ export default function NewYearCountdown() {
               ? "Final Seconds"
               : isFinalMinute
               ? "Final Minute"
-              : `Countdown to ${targetYear}`}
+              : `Countdown to ${TARGET_YEAR}`}
           </span>
         </div>
 
@@ -498,51 +469,27 @@ export default function NewYearCountdown() {
             ))}
 
             <h1 className="animate-new-year-entrance text-4xl sm:text-7xl md:text-8xl font-black leading-[1.08] bg-gradient-to-r from-amber-200 via-yellow-300 via-rose-300 to-amber-200 bg-clip-text text-transparent animate-aurora-text px-2 drop-shadow-[0_0_36px_rgba(251,191,36,0.35)]">
-              HAPPY NEW YEAR 2027!!!
+              HAPPY NEW YEAR {TARGET_YEAR}!!!
             </h1>
 
-            <p className="animate-new-year-entrance [animation-delay:180ms] mt-5 sm:mt-6 max-w-md sm:max-w-xl mx-auto text-sm sm:text-lg text-slate-300 px-2">
+            <p className="animate-new-year-entrance [animation-delay:120ms] mt-5 sm:mt-6 max-w-md sm:max-w-xl mx-auto text-sm sm:text-lg text-slate-300 px-2">
               Wishing you fresh chapters, bold ideas, and bright moments all year long.
             </p>
 
-            <div className="animate-new-year-entrance [animation-delay:280ms] mt-8 flex flex-wrap items-center justify-center gap-3">
-              <button
-                onClick={() => {
-                  if (isPlayingSong) {
-                    stopAuldLangSyne();
-                  } else {
-                    setSoundEnabled(true);
-                    soundEnabledRef.current = true;
-                    playAuldLangSyne();
-                  }
-                }}
-                className={`glass-card inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs sm:text-sm font-medium transition active:scale-95 cursor-pointer touch-manipulation ${
-                  isPlayingSong
-                    ? "text-amber-300 border-amber-300/40"
-                    : "text-amber-200 hover:bg-white/10"
-                }`}
-              >
-                <Music className={`h-4 w-4 ${isPlayingSong ? "animate-pulse" : ""}`} />
-                <span>
-                  {isPlayingSong
-                    ? "Playing Auld Lang Syne... (Stop)"
-                    : "Play Auld Lang Syne"}
-                </span>
-              </button>
-
-              {testEndTime !== null && (
+            {testEndTime !== null && (
+              <div className="animate-new-year-entrance [animation-delay:280ms] mt-8 flex flex-wrap items-center justify-center gap-3">
                 <button
                   onClick={() => {
-                    stopAuldLangSyne();
                     setTestEndTime(null);
                     setIsNewYear(false);
+                    confettiFiredRef.current = false;
                   }}
                   className="glass-card rounded-full px-5 py-2.5 text-xs sm:text-sm font-medium text-slate-200 hover:bg-white/10 transition active:scale-95 cursor-pointer touch-manipulation"
                 >
                   Back to Live Countdown
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         ) : isFinalTen ? (
           <div className="relative py-4 sm:py-8 flex flex-col items-center">
@@ -551,13 +498,13 @@ export default function NewYearCountdown() {
               className="pointer-events-none absolute h-40 w-40 sm:h-64 sm:w-64 rounded-full border border-amber-400/30 animate-shockwave"
             />
             <div
-              key={timeLeft.totalSeconds}
+              key={current.totalSeconds}
               className="animate-digit-pop font-mono text-[9rem] sm:text-[13rem] md:text-[16rem] font-black leading-none tracking-tighter bg-gradient-to-b from-amber-200 via-yellow-400 to-rose-400 bg-clip-text text-transparent tabular-nums drop-shadow-[0_0_45px_rgba(251,191,36,0.45)]"
             >
-              {timeLeft.totalSeconds}
+              {current.totalSeconds}
             </div>
             <p className="mt-2 text-xs sm:text-sm uppercase tracking-[0.35em] text-amber-200/85 animate-pulse">
-              Seconds to {targetYear}
+              Seconds to {TARGET_YEAR}
             </p>
           </div>
         ) : isFinalMinute ? (
@@ -568,10 +515,10 @@ export default function NewYearCountdown() {
                 className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/15 to-transparent animate-shimmer"
               />
               <div
-                key={timeLeft.totalSeconds}
+                key={current.totalSeconds}
                 className="animate-digit-pop font-mono text-8xl sm:text-[10rem] md:text-[12rem] font-bold leading-none tracking-tighter bg-gradient-to-b from-white to-amber-200 bg-clip-text text-transparent tabular-nums"
               >
-                {pad(timeLeft.totalSeconds)}
+                {pad(current.totalSeconds)}
               </div>
               <div className="mt-4 text-xs sm:text-sm font-medium uppercase tracking-[0.3em] text-amber-200/85">
                 Seconds Left
@@ -583,7 +530,7 @@ export default function NewYearCountdown() {
             <h1 className="animate-new-year-entrance text-3xl sm:text-6xl md:text-7xl font-extrabold tracking-tight leading-[1.1] px-2">
               <span className="text-slate-100">Stepping into </span>
               <span className="bg-gradient-to-r from-amber-200 via-yellow-300 to-rose-300 bg-clip-text text-transparent animate-aurora-text">
-                {targetYear}
+                {TARGET_YEAR}
               </span>
             </h1>
 
@@ -591,11 +538,17 @@ export default function NewYearCountdown() {
               Every second counts. Get ready to welcome a brand new year.
             </p>
 
-            <div className="mt-8 sm:mt-12 grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5 md:gap-6">
+            <div
+              className={`mt-8 sm:mt-12 grid ${gridClass} ${
+                isCompact ? "transition-all duration-500" : ""
+              }`}
+            >
               {units.map((unit, i) => (
                 <div
                   key={unit.label}
-                  className="glass-card group relative overflow-hidden rounded-2xl sm:rounded-3xl py-5 px-3 sm:p-7 md:p-8 transition duration-300 sm:hover:-translate-y-1.5 hover:border-amber-300/35 active:scale-[0.98]"
+                  className={`glass-card group relative overflow-hidden rounded-2xl sm:rounded-3xl transition duration-300 sm:hover:-translate-y-1.5 hover:border-amber-300/35 active:scale-[0.98] ${
+                    isCompact ? "py-5 px-3 sm:p-6 md:p-7" : "py-5 px-3 sm:p-7 md:p-8"
+                  }`}
                 >
                   <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
                   <div
@@ -606,7 +559,7 @@ export default function NewYearCountdown() {
 
                   <div
                     key={unit.value}
-                    className="animate-digit-pop font-mono text-4xl sm:text-6xl md:text-7xl font-bold tracking-tighter bg-gradient-to-b from-white to-slate-300 bg-clip-text text-transparent tabular-nums leading-none"
+                    className={`animate-digit-pop font-mono ${digitClass} font-bold tracking-tighter bg-gradient-to-b from-white to-slate-300 bg-clip-text text-transparent tabular-nums leading-none`}
                   >
                     {unit.value}
                   </div>
@@ -620,9 +573,18 @@ export default function NewYearCountdown() {
           </>
         )}
 
-        {/* Local Timezone Pill */}
-        <div className="mt-8 sm:mt-12 text-[11px] sm:text-xs text-slate-500">
-          Synced to {Intl.DateTimeFormat().resolvedOptions().timeZone}
+        {/* Current Date + Local Timezone Pill */}
+        <div className="mt-8 sm:mt-12 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] sm:text-xs text-slate-500">
+          <span>
+            Today:{" "}
+            <time dateTime={today.iso} className="text-slate-400">
+              {today.label}
+            </time>
+          </span>
+          <span aria-hidden="true" className="text-slate-600">
+            ·
+          </span>
+          <span>Synced to {timeZone}</span>
         </div>
       </div>
     </main>
