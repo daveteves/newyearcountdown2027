@@ -1,74 +1,168 @@
 @import "tailwindcss";
 
-html,
-body {
-  background-color: #050816;
-  overscroll-behavior: none;
-  -webkit-tap-highlight-color: transparent;
+:root {
+  color-scheme: dark;
+
+  --night-950: #02040d;
+  --night-900: #050816;
+  --gold-200: #fde68a;
+  --gold-300: #fcd34d;
+  --gold-400: #fbbf24;
+  --rose-300: #fda4af;
+
+  /* Shared easing curves keep every motion on the same physical feel */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layered night-sky stage replaces the flat single-color backdrop */
+  --app-surface:
+    radial-gradient(1100px 760px at 12% -8%, rgba(99, 102, 241, 0.18), transparent 58%),
+    radial-gradient(900px 640px at 90% 108%, rgba(245, 158, 11, 0.13), transparent 58%),
+    radial-gradient(700px 520px at 55% 45%, rgba(192, 38, 211, 0.07), transparent 65%),
+    linear-gradient(180deg, #070b20 0%, #050816 48%, #02040d 100%);
+}
+
+@layer base {
+  html {
+    background-color: var(--night-900);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scrollbar-color: rgba(251, 191, 36, 0.35) transparent;
+    scrollbar-width: thin;
+  }
+
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    min-height: 100dvh;
+    background-color: var(--night-900);
+    background-image: var(--app-surface);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-synthesis-weight: none;
+  }
+
+  ::selection {
+    background-color: rgba(251, 191, 36, 0.3);
+    color: var(--gold-200);
+  }
+
+  :where(button, a, [role="button"]):focus-visible {
+    outline: 2px solid rgba(252, 211, 77, 0.85);
+    outline-offset: 3px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, rgba(251, 191, 36, 0.45), rgba(251, 113, 133, 0.35));
+    border-radius: 999px;
+  }
+}
+
+/*
+ * The stage uses its own layered gradient instead of the flat utility
+ * background on <main>. Unlayered so it cleanly outranks that utility.
+ */
+main {
+  background: var(--app-surface);
+  background-attachment: fixed;
+  isolation: isolate;
+}
+
+/* Subtle starfield sitting below the aurora orbs and content */
+main::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.35;
+  background-image:
+    radial-gradient(circle at 18% 24%, rgba(255, 255, 255, 0.75) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 72% 16%, rgba(253, 230, 138, 0.7) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 38% 68%, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 86% 78%, rgba(253, 164, 175, 0.6) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 56% 42%, rgba(255, 255, 255, 0.45) 0 1px, transparent 1.4px);
+  background-size: 320px 320px, 420px 420px, 260px 260px, 380px 380px, 480px 480px;
+  background-position: 0 0, 60px 120px, 130px 40px, 220px 180px, 40px 260px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 25%, transparent 88%);
+  mask-image: radial-gradient(ellipse at 50% 45%, #000 25%, transparent 88%);
 }
 
 @keyframes float-slow {
-  0%, 100% {
-    transform: translate3d(0px, 0px, 0) scale(1);
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
   }
   33% {
-    transform: translate3d(30px, -40px, 0) scale(1.1);
+    transform: translate3d(30px, -40px, 0) scale(1.08);
   }
   66% {
-    transform: translate3d(-20px, 20px, 0) scale(0.95);
+    transform: translate3d(-24px, 22px, 0) scale(0.94);
   }
 }
 
+/* Transform + opacity only: blur would force a costly repaint every second */
 @keyframes digit-pop {
   0% {
-    transform: translateY(10px) scale(0.92);
-    opacity: 0.45;
-    filter: blur(2px);
+    opacity: 0.35;
+    transform: translate3d(0, 12px, 0) scale(0.94);
   }
   60% {
-    transform: translateY(-2px) scale(1.03);
     opacity: 1;
-    filter: blur(0);
+    transform: translate3d(0, -2px, 0) scale(1.025);
   }
   100% {
-    transform: translateY(0) scale(1);
     opacity: 1;
-    filter: blur(0);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
 @keyframes shimmer-sweep {
   0% {
-    transform: translateX(-140%) skewX(-18deg);
+    transform: translate3d(-140%, 0, 0) skewX(-18deg);
   }
   100% {
-    transform: translateX(240%) skewX(-18deg);
+    transform: translate3d(240%, 0, 0) skewX(-18deg);
   }
 }
 
+/* No animated letter-spacing: avoids layout work on every frame */
 @keyframes new-year-entrance {
   0% {
     opacity: 0;
-    transform: scale(0.65) translateY(28px);
-    letter-spacing: 0.14em;
-    filter: blur(10px);
+    transform: translate3d(0, 30px, 0) scale(0.78);
+    filter: blur(6px);
   }
   65% {
     opacity: 1;
-    transform: scale(1.05) translateY(-4px);
-    letter-spacing: -0.02em;
+    transform: translate3d(0, -4px, 0) scale(1.04);
     filter: blur(0);
   }
   100% {
     opacity: 1;
-    transform: scale(1) translateY(0);
-    letter-spacing: -0.02em;
+    transform: translate3d(0, 0, 0) scale(1);
     filter: blur(0);
   }
 }
 
 @keyframes aurora-text {
-  0%, 100% {
+  0%,
+  100% {
     background-position: 0% 50%;
   }
   50% {
@@ -78,72 +172,100 @@ body {
 
 @keyframes shockwave-ring {
   0% {
-    transform: scale(0.4);
+    transform: scale(0.45);
     opacity: 0.85;
   }
+  70% {
+    opacity: 0.12;
+  }
   100% {
-    transform: scale(2.4);
+    transform: scale(2.35);
     opacity: 0;
   }
 }
 
 @keyframes sparkle-drift {
-  0%, 100% {
-    transform: translateY(0px) scale(0.8);
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.75);
     opacity: 0.35;
   }
   50% {
-    transform: translateY(-16px) scale(1.25);
+    transform: translate3d(0, -18px, 0) scale(1.25);
     opacity: 1;
   }
 }
 
-.animate-float-slow {
-  animation: float-slow 18s ease-in-out infinite;
-  will-change: transform;
+@layer components {
+  .glass-card {
+    background-image: linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.09) 0%,
+      rgba(255, 255, 255, 0.035) 42%,
+      rgba(255, 255, 255, 0.055) 100%
+    );
+    background-color: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+      0 1px 2px rgba(2, 6, 23, 0.6),
+      0 20px 50px -18px rgba(0, 0, 0, 0.75),
+      0 0 40px -24px rgba(251, 191, 36, 0.35);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+  }
+
+  .animate-float-slow {
+    animation: float-slow 18s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .animate-float-delayed {
+    animation: float-slow 22s ease-in-out infinite reverse;
+    will-change: transform;
+  }
+
+  .animate-digit-pop {
+    animation: digit-pop 0.42s var(--ease-out-quint);
+    transform-origin: 50% 60%;
+    backface-visibility: hidden;
+    will-change: transform, opacity;
+  }
+
+  .animate-shimmer {
+    animation: shimmer-sweep 4.5s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  .animate-new-year-entrance {
+    animation: new-year-entrance 0.9s var(--ease-out-expo) both;
+    backface-visibility: hidden;
+    will-change: transform, opacity, filter;
+  }
+
+  .animate-aurora-text {
+    background-size: 220% 220%;
+    animation: aurora-text 6s ease-in-out infinite;
+  }
+
+  .animate-shockwave {
+    animation: shockwave-ring 2.6s var(--ease-out-expo) infinite;
+    transform-origin: center;
+    will-change: transform, opacity;
+  }
+
+  .animate-sparkle-drift {
+    animation: sparkle-drift 3.2s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
 }
 
-.animate-float-delayed {
-  animation: float-slow 22s ease-in-out infinite reverse;
-  will-change: transform;
-}
-
-.animate-digit-pop {
-  animation: digit-pop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: transform, opacity;
-}
-
-.animate-shimmer {
-  animation: shimmer-sweep 4.5s ease-in-out infinite;
-  will-change: transform;
-}
-
-.animate-new-year-entrance {
-  animation: new-year-entrance 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity, filter;
-}
-
-.animate-aurora-text {
-  background-size: 220% 220%;
-  animation: aurora-text 4.5s ease-in-out infinite;
-}
-
-.animate-shockwave {
-  animation: shockwave-ring 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-  will-change: transform, opacity;
-}
-
-.animate-sparkle-drift {
-  animation: sparkle-drift 3.2s ease-in-out infinite;
-  will-change: transform, opacity;
-}
-
-.glass-card {
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+/* Translucent fallback when backdrop blur is unavailable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-card {
+    background: linear-gradient(155deg, rgba(30, 38, 78, 0.95), rgba(10, 16, 40, 0.95));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -156,5 +278,11 @@ body {
   .animate-shockwave,
   .animate-sparkle-drift {
     animation: none !important;
+    will-change: auto !important;
+  }
+
+  /* Static sweep highlight would otherwise sit across the card center */
+  .animate-shimmer {
+    opacity: 0;
   }
 }
