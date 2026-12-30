@@ -33,10 +33,14 @@ const SPARKLES = [
   { top: "42%", right: "9%", delay: "0.4s", size: "h-2 w-2", color: "bg-sky-200" },
 ];
 
-const TARGET_YEAR = 2027;
-// Local midnight on January 1 of the target year
-const TARGET_TIMESTAMP = new Date(TARGET_YEAR, 0, 1).getTime();
 const TEST_DURATION_SECONDS = 13;
+
+// Count down to the upcoming New Year, celebrating through January 1 and
+// rolling over to the following year starting January 2.
+function getTargetYear(date: Date): number {
+  const year = date.getFullYear();
+  return date.getMonth() === 0 && date.getDate() === 1 ? year : year + 1;
+}
 
 const DATE_FORMATTER = new Intl.DateTimeFormat(undefined, {
   weekday: "long",
@@ -89,6 +93,7 @@ export default function NewYearCountdown() {
       return "your timezone";
     }
   });
+  const [targetYear, setTargetYear] = useState<number | null>(null);
   const [isNewYear, setIsNewYear] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [testEndTime, setTestEndTime] = useState<number | null>(null);
@@ -236,7 +241,10 @@ export default function NewYearCountdown() {
 
   useEffect(() => {
     let timer: number | null = null;
+    let rolloverTimer: number | null = null;
     let finished = false;
+    let activeTargetYear = targetYear ?? getTargetYear(new Date());
+    let targetTimestamp = new Date(activeTargetYear, 0, 1).getTime();
     lastTickRef.current = null;
     lastDisplayRef.current = "";
 
@@ -247,9 +255,43 @@ export default function NewYearCountdown() {
       }
     };
 
+    const rollOver = (nowDate: Date) => {
+      const nextTargetYear = getTargetYear(nowDate);
+      if (nextTargetYear === activeTargetYear) return false;
+
+      activeTargetYear = nextTargetYear;
+      targetTimestamp = new Date(nextTargetYear, 0, 1).getTime();
+      confettiFiredRef.current = false;
+      lastTickRef.current = null;
+      lastDisplayRef.current = "";
+      if (testEndTime !== null) setTestEndTime(null);
+      setIsNewYear(false);
+      setTimeLeft(
+        computeTimeLeft(nowDate.getTime(), targetTimestamp)
+      );
+      setTargetYear(nextTargetYear);
+      return true;
+    };
+
+    const scheduleRollover = (nowDate: Date) => {
+      // After the New Year celebration, resume counting down at local
+      // midnight on January 2 toward the following year.
+      if (nowDate.getMonth() !== 0 || nowDate.getDate() !== 1) return;
+      const nextJan2 = new Date(nowDate.getFullYear(), 0, 2).getTime();
+      rolloverTimer = window.setTimeout(() => {
+        rolloverTimer = null;
+        const nextDate = new Date();
+        if (!rollOver(nextDate)) {
+          scheduleRollover(nextDate);
+        }
+      }, Math.max(0, nextJan2 - nowDate.getTime()));
+    };
+
     const update = () => {
       const now = Date.now();
       const nowDate = new Date(now);
+      if (rollOver(nowDate)) return;
+
       const year = nowDate.getFullYear();
       const month = nowDate.getMonth() + 1;
       const day = nowDate.getDate();
@@ -262,7 +304,7 @@ export default function NewYearCountdown() {
         });
       }
 
-      const endTime = testEndTime ?? TARGET_TIMESTAMP;
+      const endTime = testEndTime ?? targetTimestamp;
       const remaining = endTime - now;
 
       if (remaining <= 0) {
@@ -280,6 +322,9 @@ export default function NewYearCountdown() {
         // countdown restarts this effect via state change.
         finished = true;
         stop();
+        if (testEndTime === null) {
+          scheduleRollover(nowDate);
+        }
         return;
       }
 
@@ -299,6 +344,8 @@ export default function NewYearCountdown() {
     };
 
     const start = () => {
+      if (targetYear === null) setTargetYear(activeTargetYear);
+      if (rollOver(new Date())) return;
       if (timer !== null || finished) return;
       update();
       if (!finished) {
@@ -319,9 +366,18 @@ export default function NewYearCountdown() {
 
     return () => {
       stop();
+      if (rolloverTimer !== null) {
+        window.clearTimeout(rolloverTimer);
+      }
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [testEndTime, fireCelebration, playTick, playMidnightChime]);
+  }, [
+    targetYear,
+    testEndTime,
+    fireCelebration,
+    playTick,
+    playMidnightChime,
+  ]);
 
   const current = timeLeft ?? ZERO_TIME_LEFT;
 
@@ -356,7 +412,7 @@ export default function NewYearCountdown() {
       ? "text-3xl sm:text-5xl md:text-6xl"
       : "text-5xl sm:text-7xl md:text-8xl";
 
-  if (!mounted || timeLeft === null || today === null) {
+  if (!mounted || targetYear === null || timeLeft === null || today === null) {
     return (
       <div className="min-h-dvh bg-[#050816] flex items-center justify-center">
         <div className="h-8 w-8 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin" />
@@ -436,7 +492,7 @@ export default function NewYearCountdown() {
               ? "Final Seconds"
               : isFinalMinute
               ? "Final Minute"
-              : `Countdown to ${TARGET_YEAR}`}
+              : `Countdown to ${targetYear}`}
           </span>
         </div>
 
@@ -469,7 +525,7 @@ export default function NewYearCountdown() {
             ))}
 
             <h1 className="animate-new-year-entrance text-4xl sm:text-7xl md:text-8xl font-black leading-[1.08] bg-gradient-to-r from-amber-200 via-yellow-300 via-rose-300 to-amber-200 bg-clip-text text-transparent animate-aurora-text px-2 drop-shadow-[0_0_36px_rgba(251,191,36,0.35)]">
-              HAPPY NEW YEAR {TARGET_YEAR}!!!
+              HAPPY NEW YEAR {targetYear}!!!
             </h1>
 
             <p className="animate-new-year-entrance [animation-delay:120ms] mt-5 sm:mt-6 max-w-md sm:max-w-xl mx-auto text-sm sm:text-lg text-slate-300 px-2">
@@ -504,7 +560,7 @@ export default function NewYearCountdown() {
               {current.totalSeconds}
             </div>
             <p className="mt-2 text-xs sm:text-sm uppercase tracking-[0.35em] text-amber-200/85 animate-pulse">
-              Seconds to {TARGET_YEAR}
+              Seconds to {targetYear}
             </p>
           </div>
         ) : isFinalMinute ? (
@@ -530,7 +586,7 @@ export default function NewYearCountdown() {
             <h1 className="animate-new-year-entrance text-3xl sm:text-6xl md:text-7xl font-extrabold tracking-tight leading-[1.1] px-2">
               <span className="text-slate-100">Stepping into </span>
               <span className="bg-gradient-to-r from-amber-200 via-yellow-300 to-rose-300 bg-clip-text text-transparent animate-aurora-text">
-                {TARGET_YEAR}
+                {targetYear}
               </span>
             </h1>
 
